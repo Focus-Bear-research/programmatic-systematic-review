@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Review portal · Sign in</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="login-page">
+  <form class="login-card" id="login-form">
+    <h1>AuDHD review portal</h1>
+    <p class="muted">Sign in with the name and password you were sent.</p>
+    <label for="reviewer">Name</label>
+    <input id="reviewer" name="reviewer" autocomplete="username" autocapitalize="none" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p class="error" id="login-error" role="alert" hidden></p>
+    <button type="submit" class="primary">Sign in</button>
+  </form>
+  <script src="/login.js"></script>
+</body>
+</html>
