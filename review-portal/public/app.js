@@ -7,6 +7,8 @@
 const ROUTE_FULLTEXT = "fulltext";
 const ROUTE_ABSTRACT = "abstract";
 const ROUTE_MISSING = "missing";
+const STEP_ELIGIBILITY = "eligibility";
+const STEP_DETAIL = "detail";
 const PDF_CONTENT_TYPE = "application/pdf";
 const ROLE_ADMIN = "admin";
 const FILE_KIND_PDF = "pdf";
@@ -88,6 +90,39 @@ function optionHelpList(field) {
   const items = described.map((option) => `<li><b>${escapeHtml(option.label)}:</b> ${escapeHtml(option.help)}</li>`).join("");
   return `<details class="help"><summary>How to decide</summary>
       ${field.help ? `<p>${escapeHtml(field.help)}</p>` : ""}${items ? `<ul>${items}</ul>` : ""}</details>`;
+}
+
+function isExcludingAnswer(field, value) {
+  return field.options.some((option) => option.value === value && option.excludes === true);
+}
+
+/**
+ * Walks the fields in order. `activeField` is the first unanswered one; `excludedBy` is the
+ * field whose answer rules the paper out. Both are null when every field is answered.
+ */
+function walkAnswers(fields, answers) {
+  for (const field of fields) {
+    const value = answers[field.key];
+    if (value === undefined) return { activeField: field, excludedBy: null };
+    if (isExcludingAnswer(field, value)) return { activeField: null, excludedBy: field };
+  }
+  return { activeField: null, excludedBy: null };
+}
+
+function sequentialFieldCard(field, answers, activeField) {
+  const isAnswered = answers[field.key] !== undefined;
+  const isActive = activeField?.key === field.key;
+  const isSkipped = !isAnswered && !isActive;
+  return `<section class="field ${isActive ? "active" : ""} ${isSkipped ? "skipped" : ""}">
+      <h3>${escapeHtml(field.label)}</h3>
+      <p class="question">${escapeHtml(field.question)}</p>
+      <div class="options">${optionButtons(field, answers[field.key], isSkipped)}</div>
+      ${isSkipped ? "" : optionHelpList(field)}
+    </section>`;
+}
+
+function exclusionVerdict(excludedBy) {
+  return `<p class="verdict">Out of scope on <b>${escapeHtml(excludedBy.label.toLowerCase())}</b>, so the remaining questions are skipped.</p>`;
 }
 
 // ---- Home ------------------------------------------------------------------
@@ -245,6 +280,12 @@ function fulltextFieldCard(field, answers) {
     </section>`;
 }
 
+function fulltextDetailStep(detailFields, answers, eligibility) {
+  if (eligibility.excludedBy) return exclusionVerdict(eligibility.excludedBy);
+  if (eligibility.activeField) return '<p class="muted">Answer step 1 first.</p>';
+  return detailFields.map((field) => fulltextFieldCard(field, answers)).join("");
+}
+
 async function renderFulltextPaper(view, paperId) {
   const [paper, queue] = await Promise.all([api(`fulltext/paper/${paperId}`), api("fulltext/queue")]);
   const answers = { ...(paper.review?.answers ?? {}) };
@@ -265,35 +306,48 @@ async function renderFulltextPaper(view, paperId) {
       </div>
       <div id="paper-pane"></div>
     </div>
-    <form class="split-form" id="review-form">
+    <form class="split-form" id="review-form"></form>
+  </div>`;
+
+  const form = view.querySelector("#review-form");
+  const eligibilityFields = config.fulltextFields.filter((field) => field.step === STEP_ELIGIBILITY);
+  const detailFields = config.fulltextFields.filter((field) => field.step === STEP_DETAIL);
+
+  function drawForm() {
+    const notes = form.querySelector("#notes")?.value ?? paper.review?.notes ?? "";
+    const cannotAssess = form.querySelector("#cannot-assess")?.checked ?? paper.review?.cannotAssess ?? false;
+    const eligibility = walkAnswers(eligibilityFields, answers);
+    form.innerHTML = `
       <p class="muted">Answer each question from the paper itself. If the paper does not say, choose the
         "unclear" or "not disclosed" option instead of guessing.</p>
-      ${config.fulltextFields.map((field) => fulltextFieldCard(field, answers)).join("")}
-      <label class="checkbox"><input type="checkbox" id="cannot-assess" ${paper.review?.cannotAssess ? "checked" : ""}>
+      <h2 class="step">Step 1: Is the paper in scope?</h2>
+      ${eligibilityFields.map((field) => sequentialFieldCard(field, answers, eligibility.activeField)).join("")}
+      <h2 class="step">Step 2: Details</h2>
+      ${fulltextDetailStep(detailFields, answers, eligibility)}
+      <label class="checkbox"><input type="checkbox" id="cannot-assess" ${cannotAssess ? "checked" : ""}>
         I can't assess this paper (text missing, unreadable or not in English)</label>
       <label for="notes">Notes (optional)</label>
-      <textarea id="notes" rows="3" placeholder="Anything unusual, or where in the paper you found the answer">${escapeHtml(paper.review?.notes ?? "")}</textarea>
+      <textarea id="notes" rows="3" placeholder="Anything unusual, or where in the paper you found the answer">${escapeHtml(notes)}</textarea>
       <p class="error" id="form-error" role="alert" hidden></p>
       <div class="actions">
         ${previous ? `<a class="button" href="#/${ROUTE_FULLTEXT}/${previous.id}">Previous</a>` : ""}
         <a class="button" href="#/${ROUTE_FULLTEXT}">Back to list</a>
         <button type="submit" class="primary">Save and next</button>
-      </div>
-    </form>
-  </div>`;
+      </div>`;
+  }
+  drawForm();
 
   showFulltextFile(view, paper, paper.hasPdf ? FILE_KIND_PDF : FILE_KIND_TEXT);
   view.querySelectorAll("[data-kind]").forEach((tab) => tab.addEventListener("click", () => showFulltextFile(view, paper, tab.dataset.kind)));
   // Re-render so the new PDF shows; answers already saved for this paper are reloaded with it.
   listenForUploads(view.querySelector(".paper-head"), renderRoute);
 
-  const form = view.querySelector("#review-form");
   form.addEventListener("click", (event) => {
     const button = event.target.closest(".option");
-    if (!button) return;
+    if (!button || button.disabled) return;
     answers[button.dataset.field] = button.dataset.value;
-    form.querySelectorAll(`.option[data-field="${button.dataset.field}"]`)
-      .forEach((option) => option.classList.toggle("selected", option === button));
+    // Keep the reviewer's place: redrawing swaps the form's contents, not its scroll position.
+    drawForm();
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -313,32 +367,6 @@ async function renderFulltextPaper(view, paperId) {
 }
 
 // ---- Abstract re-screen ----------------------------------------------------
-
-function isExcludingAnswer(field, value) {
-  return field.options.some((option) => option.value === value && option.excludes === true);
-}
-
-/** The first unanswered field, or null once an excluding answer or the last field is reached. */
-function findActiveAbstractField(answers) {
-  for (const field of config.abstractFields) {
-    const value = answers[field.key];
-    if (value === undefined) return field;
-    if (isExcludingAnswer(field, value)) return null;
-  }
-  return null;
-}
-
-function abstractFieldCard(field, answers, activeField) {
-  const isAnswered = answers[field.key] !== undefined;
-  const isActive = activeField?.key === field.key;
-  const isSkipped = !isAnswered && !isActive;
-  return `<section class="field ${isActive ? "active" : ""} ${isSkipped ? "skipped" : ""}">
-      <h3>${escapeHtml(field.label)}</h3>
-      <p class="question">${escapeHtml(field.question)}</p>
-      <div class="options">${optionButtons(field, answers[field.key], isSkipped)}</div>
-      ${isSkipped ? "" : optionHelpList(field)}
-    </section>`;
-}
 
 async function renderAbstractNext(view) {
   const queue = await api("abstract/queue");
@@ -379,12 +407,11 @@ async function renderAbstractPaper(view, paperId) {
 
   function drawForm() {
     const notes = view.querySelector("#notes")?.value ?? paper.review?.notes ?? "";
-    const activeField = findActiveAbstractField(answers);
+    const { activeField, excludedBy } = walkAnswers(config.abstractFields, answers);
     const isComplete = activeField === null;
-    const excludedBy = config.abstractFields.find((field) => isExcludingAnswer(field, answers[field.key]));
     view.querySelector("#screen-form").innerHTML = `
-      ${config.abstractFields.map((field) => abstractFieldCard(field, answers, activeField)).join("")}
-      ${excludedBy ? `<p class="verdict">Excluded on <b>${escapeHtml(excludedBy.label.toLowerCase())}</b>, so the remaining questions are skipped.</p>` : ""}
+      ${config.abstractFields.map((field) => sequentialFieldCard(field, answers, activeField)).join("")}
+      ${excludedBy ? exclusionVerdict(excludedBy) : ""}
       <label for="notes">Notes (optional)</label>
       <textarea id="notes" rows="2">${escapeHtml(notes)}</textarea>
       <p class="error" id="form-error" role="alert" hidden></p>
@@ -420,7 +447,7 @@ async function renderAbstractPaper(view, paperId) {
   if (!view.isConnected) return;
   handleKeydown = (event) => {
     if (event.target.matches("textarea, input") || event.metaKey || event.ctrlKey || event.altKey) return;
-    const activeField = findActiveAbstractField(answers);
+    const { activeField } = walkAnswers(config.abstractFields, answers);
     if (event.key === "Enter" && activeField === null) {
       event.preventDefault();
       save();

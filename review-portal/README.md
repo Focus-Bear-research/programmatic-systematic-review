@@ -9,10 +9,11 @@ private R2 bucket holds the papers. Nothing is reachable without signing in.
 Both review jobs are blind: the AI's answers and the first human's answers are never sent to the browser.
 
 1. **Full-text check.** For every paper in `adults_fulltext_analysis_primary.csv` the reviewer reads the
-   PDF (or, where there is none, the extracted text the AI read) and answers the same eight questions the AI
-   answered: participants' neurotype, adults as direct subjects, peer researcher, co-design, strongest
-   lived-experience involvement, autism support level, intervention intent, framing. Papers the AI judged to
-   be genuine adult studies are listed first, without saying so.
+   PDF (or, where there is none, the extracted text the AI read) in two steps. Step 1 checks scope: are adults
+   the direct subjects, are the participants autistic or ADHD, and is the intervention digital. An excluding
+   answer ends the paper there. Step 2, for in-scope papers, repeats the AI's detail questions: peer
+   researcher, co-design, strongest lived-experience involvement, autism support level, intervention intent,
+   framing. Papers the AI judged to be genuine adult studies are listed first, without saying so.
 2. **Abstract screen.** A repeat of the first human screen of `validation_sample.csv`: the same four
    questions in the same order, stopping at the first excluding answer, as in `adjudicate_ui.py`'s
    validation mode.
@@ -73,7 +74,7 @@ do not reorder rows in the source CSVs once reviewing has started.
 poetry run python review-portal/scripts/compare_reviews.py <reviewer id>
 ```
 
-Reports per-field agreement and Cohen's kappa between the reviewer and the AI for the full-text check, and
+Reports in-scope and per-field agreement (Cohen's kappa) between the reviewer and the AI for the full-text check, and
 include/exclude agreement between the reviewer, the first human screen and the AI for the abstract screen.
 Writes `results/fulltext_reviews.csv` and `results/abstract_reviews.csv`.
 

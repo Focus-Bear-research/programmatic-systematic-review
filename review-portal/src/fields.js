@@ -15,9 +15,29 @@ const YES_NO_UNCLEAR = [
   { value: "unclear", label: "Unclear" },
 ];
 
+export const STEP_ELIGIBILITY = "eligibility";
+export const STEP_DETAIL = "detail";
+
+// Full-text check, in two steps. Step 1 (eligibility) is asked in order and
+// stops at the first answer marked `excludes`: a paper that is not about adults,
+// not about autistic/ADHD people or not a digital intervention is out of scope,
+// so its detail questions (step 2) are skipped.
 export const FULLTEXT_FIELDS = [
   {
+    key: "adults_direct_subjects",
+    step: STEP_ELIGIBILITY,
+    label: "Adults are the direct subjects",
+    question: "Are adults (18+) the people receiving and being assessed on the intervention?",
+    help: "No if the participants are children or adolescents, or if the only adults are parents, carers, teachers or clinicians of a child sample (including parent-training studies). Judge by who the intervention is for, not by any adult mentioned.",
+    options: [
+      { value: "yes", label: "Yes" },
+      { value: "no", label: "No", excludes: true },
+      { value: "unclear", label: "Unclear" },
+    ],
+  },
+  {
     key: "population_neurotype",
+    step: STEP_ELIGIBILITY,
     label: "Participants' neurotype",
     question: "Which participants was the intervention evaluated in?",
     options: [
@@ -25,18 +45,25 @@ export const FULLTEXT_FIELDS = [
       { value: "adhd", label: "ADHD", help: "ADHD participants only." },
       { value: "audhd", label: "AuDHD", help: "Participants with BOTH autism and ADHD." },
       { value: "mixed_nd", label: "Mixed neurodivergent", help: "A mix, e.g. some autistic and some ADHD, or autism/ADHD alongside other conditions." },
-      { value: "other_unclear", label: "Other / unclear", help: "Not autism or ADHD, or the paper does not say." },
+      { value: "not_autism_or_adhd", label: "Neither autism nor ADHD", help: "None of the participants were selected for autism or ADHD.", excludes: true },
+      { value: "unclear", label: "Unclear", help: "The paper does not say." },
     ],
   },
   {
-    key: "adults_direct_subjects",
-    label: "Adults are the direct subjects",
-    question: "Are adults (18+) the people receiving and being assessed on the intervention?",
-    help: "No if the participants are children or adolescents, or if the only adults are parents, carers, teachers or clinicians of a child sample (including parent-training studies). Judge by who the intervention is for, not by any adult mentioned.",
-    options: YES_NO_UNCLEAR,
+    key: "is_digital_intervention",
+    step: STEP_ELIGIBILITY,
+    label: "Digital intervention",
+    question: "Does the study deliver a digital intervention to the participants?",
+    help: "Yes if software is itself the intervention: a mobile or web app, computer program, video game, chatbot, VR or AR, or neurofeedback / biofeedback. No if the intervention is not digital (face-to-face therapy, medication, brain stimulation such as tDCS or TMS), is a person delivering therapy or coaching over video or phone (telehealth), if a digital tool is used only to measure or assess, or if no intervention is delivered at all.",
+    options: [
+      { value: "yes", label: "Yes" },
+      { value: "no", label: "No", excludes: true },
+      { value: "unclear", label: "Unclear" },
+    ],
   },
   {
     key: "peer_researcher",
+    step: STEP_DETAIL,
     label: "Peer researcher",
     question: "Is an autistic / ADHD / neurodivergent person part of the research or author team?",
     help: "Yes only if the paper says so (e.g. an autistic co-author, peer researcher or co-researcher). Unclear if it is hinted at but not stated.",
@@ -44,6 +71,7 @@ export const FULLTEXT_FIELDS = [
   },
   {
     key: "co_design",
+    step: STEP_DETAIL,
     label: "Co-design",
     question: "Was the intervention or study co-designed with autistic / ADHD people?",
     help: "Yes if it was co-designed, co-produced or developed with participatory methods involving autistic/ADHD people, or an advisory or community group of them. Usability testing after the tool was built does not count.",
@@ -51,6 +79,7 @@ export const FULLTEXT_FIELDS = [
   },
   {
     key: "involvement_type",
+    step: STEP_DETAIL,
     label: "Strongest lived-experience involvement",
     question: "What is the strongest level of lived-experience involvement in the research?",
     options: [
@@ -63,6 +92,7 @@ export const FULLTEXT_FIELDS = [
   },
   {
     key: "autism_support_level",
+    step: STEP_DETAIL,
     label: "Autism support level",
     question: "What DSM-5 support level did the autistic participants have?",
     help: "Use the explicit DSM-5 level if stated. Choose Level 1 without an explicit level only when the paper clearly says high-functioning / no intellectual disability / living independently. If autism is present but level or severity is not reported, choose Not disclosed.",
@@ -77,6 +107,7 @@ export const FULLTEXT_FIELDS = [
   },
   {
     key: "intent",
+    step: STEP_DETAIL,
     label: "Intervention intent",
     question: "What is the intervention's dominant aim?",
     options: [
@@ -89,6 +120,7 @@ export const FULLTEXT_FIELDS = [
   },
   {
     key: "neuroaffirming_framing",
+    step: STEP_DETAIL,
     label: "Framing",
     question: "How does the paper frame neurodivergence?",
     options: [
@@ -186,4 +218,21 @@ export function allowedValues(field) {
 
 export function isExcludingAnswer(field, value) {
   return field.options.some((option) => option.value === value && option.excludes === true);
+}
+
+/**
+ * Keeps the answers that count: fields in order, stopping after the first excluding
+ * answer. `missingField` is the first unanswered field before any exclusion (or null).
+ */
+export function collectAnswers(fields, answers) {
+  const collected = {};
+  for (const field of fields) {
+    const value = answers[field.key];
+    if (value === undefined || value === null || value === "") {
+      return { collected, missingField: field, excludedBy: null };
+    }
+    collected[field.key] = value;
+    if (isExcludingAnswer(field, value)) return { collected, missingField: null, excludedBy: field };
+  }
+  return { collected, missingField: null, excludedBy: null };
 }

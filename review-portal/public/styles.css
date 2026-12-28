@@ -130,6 +130,7 @@ pre.fulltext { margin: 0; padding: 12px 20px 40px; white-space: pre-wrap; font: 
 
 /* Question cards */
 .field { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+h2.step { margin: 18px 0 4px; }
 .field.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .field.skipped { opacity: 0.5; }
 .question { margin: 2px 0 8px; color: var(--muted); font-size: 13px; }
@@ -150,3 +151,5 @@ label[for="notes"] { display: block; font-weight: 600; margin: 10px 0 4px; }
   .split-paper { border-right: 0; border-bottom: 1px solid var(--line); }
   iframe.pdf { min-height: 80vh; }
 }
+/* Number-key shortcuts only work in the abstract screen, so the hints are hidden here. */
+#review-form .option kbd { display: none; }

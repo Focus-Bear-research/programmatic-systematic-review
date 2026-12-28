@@ -11,7 +11,7 @@ import {
   readSession,
   verifyLogin,
 } from "./auth.js";
-import { ABSTRACT_FIELDS, FULLTEXT_FIELDS, allowedValues, isExcludingAnswer } from "./fields.js";
+import { ABSTRACT_FIELDS, FULLTEXT_FIELDS, allowedValues, collectAnswers } from "./fields.js";
 
 const PAGE_LOGIN = "/login.html";
 const PAGE_APP = "/app.html";
@@ -163,23 +163,24 @@ async function getFulltextPaper(env, reviewer, paperId) {
   };
 }
 
-function validateFulltextAnswers(answers, cannotAssess) {
-  const validated = {};
-  for (const field of FULLTEXT_FIELDS) {
-    const value = answers[field.key];
-    if (value === undefined || value === null || value === "") {
-      if (cannotAssess) continue;
-      throw new HttpError(STATUS.BAD_REQUEST, `Please answer: ${field.label}`);
-    }
-    assertAllowed(field, value);
-    validated[field.key] = value;
+/**
+ * Checks the answers in field order, stopping at the first excluding one.
+ * `allowIncomplete` lets a reviewer save what they have for a paper they cannot assess.
+ */
+function validateAnswers(fields, answers, allowIncomplete) {
+  const { collected, missingField } = collectAnswers(fields, answers);
+  if (missingField && !allowIncomplete) {
+    throw new HttpError(STATUS.BAD_REQUEST, `Please answer: ${missingField.label}`);
   }
-  return validated;
+  for (const field of fields) {
+    if (Object.hasOwn(collected, field.key)) assertAllowed(field, collected[field.key]);
+  }
+  return collected;
 }
 
 async function saveFulltextReview(env, reviewer, paperId, body) {
   const cannotAssess = body.cannotAssess === true;
-  const answers = validateFulltextAnswers(body.answers ?? {}, cannotAssess);
+  const answers = validateAnswers(FULLTEXT_FIELDS, body.answers ?? {}, cannotAssess);
   const result = await env.DB.prepare(
     `INSERT INTO fulltext_reviews (paper_id, reviewer, answers_json, notes, cannot_assess, updated_at)
      SELECT id, ?, ?, ?, ?, ? FROM fulltext_papers WHERE id = ?
@@ -267,23 +268,8 @@ async function getAbstractPaper(env, reviewer, paperId) {
   };
 }
 
-/** Answers must run in field order and stop at the first excluding answer. */
-function validateAbstractAnswers(answers) {
-  const validated = {};
-  for (const field of ABSTRACT_FIELDS) {
-    const value = answers[field.key];
-    if (value === undefined || value === null || value === "") {
-      throw new HttpError(STATUS.BAD_REQUEST, `Please answer: ${field.label}`);
-    }
-    assertAllowed(field, value);
-    validated[field.key] = value;
-    if (isExcludingAnswer(field, value)) break;
-  }
-  return validated;
-}
-
 async function saveAbstractReview(env, reviewer, paperId, body) {
-  const answers = validateAbstractAnswers(body.answers ?? {});
+  const answers = validateAnswers(ABSTRACT_FIELDS, body.answers ?? {}, false);
   const result = await env.DB.prepare(
     `INSERT INTO abstract_reviews (paper_id, reviewer, answers_json, notes, updated_at)
      SELECT id, ?, ?, ?, ? FROM abstract_papers WHERE id = ?

@@ -1,6 +1,7 @@
 """Pull the reviewers' answers from the portal's D1 database and compare them.
 
-Full-text check: per-field agreement (and Cohen's kappa) between the reviewer and the AI.
+Full-text check: in-scope agreement and per-field agreement (with Cohen's kappa) between the
+                  reviewer and the AI. Detail fields are compared only where the reviewer kept the paper in scope.
 Abstract screen:  screen-level include/exclude agreement between the reviewer, the first
                   human screen (Validate_* in validation_sample.csv) and the AI consensus.
                   Per-field kappa is not reported: both human screens stop at the first
@@ -27,9 +28,9 @@ from portal_data import D1_DATABASE, FULLTEXT_ANALYSIS_CSV, PORTAL, VALIDATION_S
 RESULTS_DIR = PORTAL / "results"
 D1_TARGET_FLAG = "--local" if os.getenv("PORTAL_D1_LOCAL") else "--remote"
 
-FULLTEXT_FIELDS = [
-    "population_neurotype",
-    "adults_direct_subjects",
+# Step 1 of the full-text check. The reviewer stops at the first excluding answer.
+FULLTEXT_ELIGIBILITY_FIELDS = ["adults_direct_subjects", "population_neurotype", "is_digital_intervention"]
+FULLTEXT_DETAIL_FIELDS = [
     "peer_researcher",
     "co_design",
     "involvement_type",
@@ -37,6 +38,23 @@ FULLTEXT_FIELDS = [
     "intent",
     "neuroaffirming_framing",
 ]
+FULLTEXT_FIELDS = FULLTEXT_ELIGIBILITY_FIELDS + FULLTEXT_DETAIL_FIELDS
+# Answers that put a paper out of scope. The AI's "other_unclear" neurotype cannot be split, so it
+# counts as out of scope; the reviewer's "unclear" keeps the paper in, as it does in the portal.
+AI_EXCLUDING_VALUES = {
+    "adults_direct_subjects": {"no"},
+    "population_neurotype": {"other_unclear"},
+    "is_digital_intervention": {"no"},
+}
+HUMAN_EXCLUDING_VALUES = {**AI_EXCLUDING_VALUES, "population_neurotype": {"not_autism_or_adhd"}}
+# The portal splits the AI's single "other_unclear" neurotype into two options; fold them
+# back so the reviewer's answer compares with the AI's.
+HUMAN_TO_AI_VALUE = {
+    "population_neurotype": {"not_autism_or_adhd": "other_unclear", "unclear": "other_unclear"}
+}
+# The AI did not answer this at full text: every paper in the corpus passed the abstract-stage
+# screen as a digital intervention, so that is the AI's standing answer.
+AI_CONSTANT_VALUES = {"is_digital_intervention": "yes"}
 ABSTRACT_FIELDS = ["has_adults", "study_type", "intervention_type", "neurotypes"]
 
 # Values that rule a paper out at the abstract screen: the same decisive-exclude set
@@ -78,6 +96,10 @@ def print_agreement(label: str, pairs: list[tuple[str, str]]) -> None:
     print(f"  {label:<28} n={len(pairs):<4} agree={observed * 100:5.1f}%  kappa={kappa:.3f}")
 
 
+def is_in_scope(answers: dict[str, str], excluding_values: dict[str, set[str]]) -> bool:
+    return not any(answers.get(field, "") in excluding for field, excluding in excluding_values.items())
+
+
 def compare_fulltext(reviewer: str) -> None:
     reviews = query_d1(
         f"SELECT paper_id, answers_json, notes, cannot_assess, updated_at FROM fulltext_reviews WHERE reviewer = '{reviewer}'"
@@ -89,8 +111,13 @@ def compare_fulltext(reviewer: str) -> None:
         human = json.loads(review["answers_json"])
         row = {"paper_id": review["paper_id"], "DOI": ai["DOI"], "Title": ai["Title"]}
         for field in FULLTEXT_FIELDS:
-            row[f"ai_{field}"] = ai[field]
-            row[f"human_{field}"] = human.get(field, "")
+            answer = human.get(field, "")
+            row[f"ai_{field}"] = AI_CONSTANT_VALUES.get(field) or ai[field]
+            row[f"human_{field}"] = HUMAN_TO_AI_VALUE.get(field, {}).get(answer, answer)
+        row["ai_in_scope"] = is_in_scope(
+            {field: row[f"ai_{field}"] for field in FULLTEXT_FIELDS}, AI_EXCLUDING_VALUES
+        )
+        row["human_in_scope"] = is_in_scope(human, HUMAN_EXCLUDING_VALUES)
         row.update(
             cannot_assess=review["cannot_assess"], notes=review["notes"], updated_at=review["updated_at"]
         )
@@ -102,6 +129,13 @@ def compare_fulltext(reviewer: str) -> None:
     print(
         f"\n=== Full-text check: {reviewer} vs AI ({len(assessed)} papers assessed, {len(table) - len(assessed)} could not be assessed) ==="
     )
+    if len(assessed) == 0:
+        return
+    print_agreement(
+        "in scope (step 1 overall)",
+        list(zip(assessed["human_in_scope"].map(str), assessed["ai_in_scope"].map(str))),
+    )
+    # Fields after an excluding answer are skipped, so each n counts only papers where the reviewer answered.
     for field in FULLTEXT_FIELDS:
         pairs = [
             (row[f"human_{field}"], row[f"ai_{field}"])
