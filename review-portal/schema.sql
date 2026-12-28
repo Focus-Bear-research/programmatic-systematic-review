@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS fulltext_papers (
   title TEXT NOT NULL,
   year TEXT,
   journal TEXT,
-  sort_order INTEGER NOT NULL,       -- genuine adult studies first
+  sort_order INTEGER NOT NULL,       -- stable shuffled order (see build_data.py)
   has_pdf INTEGER NOT NULL,
   ai_json TEXT NOT NULL              -- the AI's answers; never served to reviewers (blind check)
 );

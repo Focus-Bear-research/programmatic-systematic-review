@@ -10,6 +10,7 @@ Usage (from the literature-search repo root, so its Poetry environment is used):
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -44,10 +45,15 @@ AI_COLUMNS = [
     "neuroaffirming_framing",
     "intent_reasoning",
 ]
-ADULTS_COLUMN = "adults_direct_subjects"
-# Genuine adult studies are the ones the manuscript reports on, so they are reviewed first.
-# The portal never tells the reviewer this is why the list is ordered as it is.
-SORT_ORDER_BY_ADULTS = {"yes": 0, "unclear": 1, "no": 2}
+# Fixed so the order never changes between rebuilds, even when papers are added.
+SHUFFLE_SEED = "audhd-review-portal"
+
+
+def shuffled_position(doi: str) -> int:
+    """A stable pseudo-random list position. Shuffling stops the order hinting at the AI's answers
+    (e.g. listing the papers it judged in scope first), which would unblind the reviewer."""
+    digest = hashlib.sha256(f"{SHUFFLE_SEED}:{doi}".encode()).hexdigest()
+    return int(digest[:8], 16)
 
 
 def sql_value(value) -> str:
@@ -81,9 +87,7 @@ def build_fulltext_rows() -> tuple[list[dict], list[tuple[Path, str, str]]]:
                 "title": record["Title"],
                 "year": record["Year"],
                 "journal": record["Journal"],
-                "sort_order": SORT_ORDER_BY_ADULTS.get(
-                    record[ADULTS_COLUMN], max(SORT_ORDER_BY_ADULTS.values())
-                ),
+                "sort_order": shuffled_position(record["DOI"]),
                 "has_pdf": int(pdf is not None),
                 "ai_json": json.dumps({column: record[column] for column in AI_COLUMNS}, ensure_ascii=False),
             }

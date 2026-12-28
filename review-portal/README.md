@@ -13,7 +13,7 @@ Both review jobs are blind: the AI's answers and the first human's answers are n
    the direct subjects, are the participants autistic or ADHD, and is the intervention digital. An excluding
    answer ends the paper there. Step 2, for in-scope papers, repeats the AI's detail questions: peer
    researcher, co-design, strongest lived-experience involvement, autism support level, intervention intent,
-   framing. Papers the AI judged to be genuine adult studies are listed first, without saying so.
+   framing. The list is in a fixed shuffled order, so its position says nothing about the AI's answers.
 2. **Abstract screen.** A repeat of the first human screen of `validation_sample.csv`: the same four
    questions in the same order, stopping at the first excluding answer, as in `adjudicate_ui.py`'s
    validation mode.
