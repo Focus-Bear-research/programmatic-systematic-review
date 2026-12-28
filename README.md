@@ -23,6 +23,7 @@ tests/                 Unit tests for the deterministic parts
 docs/WORKFLOW.md       End-to-end run instructions
 manuscript/            Review manuscript and PRISMA flow
 classroom-monitoring/  Separate scoping scan (classroom monitoring software); see its README
+review-portal/         Password-protected site for a second human reviewer (Cloudflare Worker); see its README
 search-results-from-database/   Search strategies and PRISMA counts (record-level data is not committed)
 ```
 
