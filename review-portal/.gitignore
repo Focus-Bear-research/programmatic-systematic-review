@@ -1,0 +1,6 @@
+# publisher-copyright abstracts and PDFs, secrets, local state, reviewer answers
+data/
+results/
+.dev.vars
+.wrangler/
+node_modules/
