@@ -28,7 +28,7 @@ export const FULLTEXT_FIELDS = [
     step: STEP_ELIGIBILITY,
     label: "Adults are the direct subjects",
     question: "Are adults (18+) the people receiving and being assessed on the intervention?",
-    help: "No if the participants are children or adolescents, or if the only adults are parents, carers, teachers or clinicians of a child sample (including parent-training studies). Judge by who the intervention is for, not by any adult mentioned.",
+    help: "Yes if adults (18+) receive the intervention and make up a real part of the sample. For a mixed sample (e.g. 'adolescents and adults'), answer Yes when the mean age is 18 or over. No if the participants are children or adolescents, or if the only adults are parents, carers, teachers or clinicians of a child sample (including parent-training studies). Check the ages in the Participants section before answering No, as titles and abstracts often leave them out. Unclear if the paper does not give enough to tell. Judge by who the intervention is for, not by any adult mentioned.",
     options: [
       { value: "yes", label: "Yes" },
       { value: "no", label: "No", excludes: true },
